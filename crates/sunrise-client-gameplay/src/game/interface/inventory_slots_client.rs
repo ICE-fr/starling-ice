@@ -1,5 +1,6 @@
 use super::*;
 use crate::game::client_side::creative_shift::CREATIVE_SHIFT;
+use std::borrow::Cow;
 use sunrise_gameplay_common::game::inventory_slots::MOD_MENU_SLOT_BASE;
 #[cfg(test)]
 use sunrise_gameplay_common::game::inventory_slots::SLOT_POSITIONS;
@@ -287,15 +288,15 @@ impl crate::game::ClientGame<'_> {
                 );
             }
             if (500..504).contains(&i) && self.common.armor[i - 500].is_none() {
-                let icon = ["helmet", "chestplate", "leggings", "boots"][i - 500];
-                batch.sprite(
-                    &self.client.gui.atlas,
-                    &format!("container/slot/{icon}"),
-                    ox + sx,
-                    oy + sy,
-                );
+                let icon = [
+                    "container/slot/helmet",
+                    "container/slot/chestplate",
+                    "container/slot/leggings",
+                    "container/slot/boots",
+                ][i - 500];
+                batch.sprite(&self.client.gui.atlas, icon, ox + sx, oy + sy);
             }
-            let stack = self.slot_view(i);
+            let stack = self.slot_stack(i);
             self.draw_slot_item(batch, drag.as_ref(), i, &stack, ox + sx, oy + sy);
         }
     }
@@ -732,22 +733,27 @@ impl crate::game::ClientGame<'_> {
     }
     /// What a slot shows: the crafting result slots are computed.
     pub fn slot_view(&self, i: usize) -> Option<ItemStack> {
-        match i {
-            200 => self.craft_result(),
+        self.slot_stack(i).into_owned()
+    }
+
+    fn slot_stack(&self, i: usize) -> Cow<'_, Option<ItemStack>> {
+        let stack = match i {
+            200 => return Cow::Owned(self.craft_result()),
             309 if matches!(self.container_kind(), Some(BlockEntity::Crafter(_))) => {
-                self.crafter_result()
+                return Cow::Owned(self.crafter_result());
             }
             i if i >= MOD_MENU_SLOT_BASE && !self.is_mount_chest_slot(i) => {
-                self.container_slot(i - MOD_MENU_SLOT_BASE).clone()
+                self.container_slot(i - MOD_MENU_SLOT_BASE)
             }
-            i if i >= sunrise_gameplay_common::mount_rules::SADDLE => self.mount_slot(i).clone(),
-            i if i >= stations::INPUT => self.station_slot(i).clone(),
-            500..=503 => self.common.armor[i - 500].clone(),
-            504 => self.common.offhand.clone(),
-            i if i >= 300 => self.container_slot(i - 300).clone(),
-            100..=108 => self.common.craft_grid[i - 100].clone(),
-            _ => self.common.inventory[i].clone(),
-        }
+            i if i >= sunrise_gameplay_common::mount_rules::SADDLE => self.mount_slot(i),
+            i if i >= stations::INPUT => self.station_slot(i),
+            500..=503 => &self.common.armor[i - 500],
+            504 => &self.common.offhand,
+            i if i >= 300 => self.container_slot(i - 300),
+            100..=108 => &self.common.craft_grid[i - 100],
+            _ => &self.common.inventory[i],
+        };
+        Cow::Borrowed(stack)
     }
     /// 300.. are the open container's slots.
     pub fn slots(&self) -> Vec<usize> {

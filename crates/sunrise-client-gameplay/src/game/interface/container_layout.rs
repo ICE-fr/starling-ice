@@ -145,7 +145,7 @@ impl crate::game::ClientGame<'_> {
             book,
             effects: None,
             shows_effects,
-            effects_revision: {
+            effects_revision: if shows_effects {
                 use std::hash::{Hash, Hasher};
                 let mut hash = std::collections::hash_map::DefaultHasher::new();
                 for effect in &self.common.potions.effects.list {
@@ -154,6 +154,8 @@ impl crate::game::ClientGame<'_> {
                     effect.amplifier.hash(&mut hash);
                 }
                 hash.finish()
+            } else {
+                0
             },
             effects_layout,
             tabs,

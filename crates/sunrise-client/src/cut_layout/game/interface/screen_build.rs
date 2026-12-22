@@ -156,6 +156,18 @@ pub(crate) mod tests {
             check(game);
             game.craft_size = 3;
             check(game);
+            let constructions =
+                sunrise_client_gameplay::game::client_side::container_layout::LAYOUT_CONSTRUCTIONS
+                    .with(|count| count.get());
+            game.potions.effects.list =
+                vec![sunrise_level::effects::EffectInstance::new("speed", 200, 0)];
+            game.build_screen();
+            assert_eq!(
+                sunrise_client_gameplay::game::client_side::container_layout::LAYOUT_CONSTRUCTIONS
+                    .with(|count| count.get()),
+                constructions,
+                "a status effect does not move slots on the crafting table screen"
+            );
             game.open_station_client(
                 sunrise_gameplay_common::game::stations_common::Station::new_kind(
                     sunrise_gameplay_common::game::stations_common::Kind::Merchant,
