@@ -85,8 +85,8 @@ impl crate::game::ClientGame<'_> {
         &self,
         batch: &sunrise_client::hud::HudBatch,
     ) -> ContainerLayout {
-        let image = self.container_image_parts(batch);
         let origin = self.inventory_origin_unbuilt(batch);
+        let image = self.container_image_parts(origin);
         // A title over the inventory draws no book or effects of its own.
         let covered = self.client.screen == Screen::Inventory && self.client.title.0.is_some();
         let book = (!covered).then(|| self.recipe_book_rect(batch)).flatten();

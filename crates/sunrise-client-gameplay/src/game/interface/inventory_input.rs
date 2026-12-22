@@ -462,14 +462,18 @@ impl crate::game::ClientGame<'_> {
     pub fn container_image(&self, batch: &HudBatch) -> sunrise_client::container_screen::Image {
         match self.built_container(batch) {
             Some(layout) => Self::image_of(layout.image),
-            None => Self::image_of(self.container_image_parts(batch)),
+            None => {
+                Self::image_of(self.container_image_parts(self.inventory_origin_unbuilt(batch)))
+            }
         }
     }
     /// `leftPos`, `topPos`, `imageWidth`, `imageHeight` from the game's state
     /// alone: the container build's own arithmetic, and the fallback when no
     /// build holds this size.
-    pub(in crate::game::client_side) fn container_image_parts(&self, batch: &HudBatch) -> [f32; 4] {
-        let (ox, oy) = self.inventory_origin_unbuilt(batch);
+    pub(in crate::game::client_side) fn container_image_parts(
+        &self,
+        (ox, oy): (f32, f32),
+    ) -> [f32; 4] {
         let (shift, width, height) = if self.client.screen == Screen::Creative {
             (0.0, Creative::WIDTH, Creative::HEIGHT)
         } else {

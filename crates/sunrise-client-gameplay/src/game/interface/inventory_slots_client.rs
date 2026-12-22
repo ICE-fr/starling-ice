@@ -52,15 +52,21 @@ impl crate::game::ClientGame<'_> {
     /// `extractCarriedItem`: the carried stack at the cursor, showing what a
     /// quick craft drag over several slots leaves in hand.
     pub fn draw_carried(&mut self, batch: &mut HudBatch) {
-        let Some(mut stack) = self.common.carried.clone() else {
+        let Some(carried) = &self.common.carried else {
             return;
         };
-        if let Some(left) = self.drag_view().and_then(|d| d.left) {
-            if left == 0 {
-                return;
+        let stack = if self.client.inv_drag.is_some() {
+            let mut stack = carried.clone();
+            if let Some(left) = self.drag_view().and_then(|d| d.left) {
+                if left == 0 {
+                    return;
+                }
+                stack.count = left;
             }
-            stack.count = left;
-        }
+            Cow::Owned(stack)
+        } else {
+            Cow::Borrowed(carried)
+        };
         self.draw_item(
             batch,
             &stack,
