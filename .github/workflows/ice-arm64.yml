@@ -16,7 +16,7 @@ permissions:
 jobs:
   gui-tests:
     if: ${{ !github.event.repository.private && (github.ref_name != 'ice-baseline' || inputs.test_only) }}
-    runs-on: ${{ vars.ICE_PRIVATE_GUI_RUNNER == 'true' && 'ice-private-gui' || 'ubuntu-24.04' }}
+    runs-on: ${{ !inputs.test_only && vars.ICE_PRIVATE_GUI_RUNNER == 'true' && 'ice-private-gui' || 'ubuntu-24.04' }}
     timeout-minutes: 120
     env:
       CARGO_BUILD_JOBS: "1"
@@ -25,7 +25,11 @@ jobs:
       RUST_TEST_THREADS: "2"
     steps:
       - uses: actions/checkout@v4
-      - name: Check inventory fixture inputs
+      - name: Report full-resource parity status
+        if: inputs.test_only
+        run: echo 'Full Minecraft fixture parity (inventory rendering, container geometry, and tooltip geometry) is blocked on this hosted run. Test-only results do not satisfy the optimized APK gate.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Check release parity fixture inputs
+        if: ${{ !inputs.test_only }}
         run: |
           python3 - <<'PYTHON'
           import json
@@ -67,11 +71,12 @@ jobs:
         with:
           shared-key: ice-gui-host
       - uses: actions/setup-java@v4
-        if: vars.ICE_PRIVATE_GUI_RUNNER == 'true'
+        if: ${{ !inputs.test_only && vars.ICE_PRIVATE_GUI_RUNNER == 'true' }}
         with:
           distribution: temurin
           java-version: "25"
       - name: Prepare or validate the private Minecraft fixture
+        if: ${{ !inputs.test_only }}
         run: |
           if [ -z "${SUNRISE_TEST_RESOURCES:-}" ]; then
             SUNRISE_TEST_RESOURCES="$RUNNER_TEMP/ice-test-resources"
@@ -81,6 +86,8 @@ jobs:
           fi
           echo "SUNRISE_TEST_RESOURCES=$(realpath "$SUNRISE_TEST_RESOURCES")" >> "$GITHUB_ENV"
       - name: Discover and run targeted GUI regressions
+        env:
+          ICE_TEST_ONLY: ${{ inputs.test_only }}
         run: |
           targeted() {
             local package=$1 name=$2 listing result
@@ -94,7 +101,12 @@ jobs:
           targeted sunrise-items bundle::tooltip_tests::an_empty_bundles_height_follows_its_description_lines
           targeted sunrise-client-gameplay game::client_side::stations::tooltip::tests::wrap_tooltip_width_matches_neoforge_client_hooks
           targeted sunrise-client-lib item_render::glint_tests::gui_memo_6_foil_not_cached_and_end_gui_frame_drops_animated_slots
-          targeted sunrise-client-gameplay game::client_side::inventory_slots_client::plain_stack_decorations_tests::plain_stack_decorations_fast_path_skips_only_plain_and_keeps_count_damage_cooldown --include-ignored
+          targeted sunrise-client-gameplay game::client_side::inventory_slots_client::plain_stack_decorations_tests::synthetic_inventory_decoration_gate
+          targeted sunrise-client-gameplay game::client_side::inventory_slots_client::plain_stack_decorations_tests::plain_stack_inherits_prototype_damage_and_bundle_contents_for_item_bar
+          if [ "$ICE_TEST_ONLY" != true ]; then
+            test -d "$SUNRISE_TEST_RESOURCES"
+            targeted sunrise-client-gameplay game::client_side::inventory_slots_client::plain_stack_decorations_tests::plain_stack_decorations_fast_path_skips_only_plain_and_keeps_count_damage_cooldown --include-ignored
+          fi
       - name: Run the integrated GUI library suite
         run: cargo test --locked --quiet --lib --no-fail-fast -p sunrise-client -p sunrise-client-lib -p sunrise-client-gameplay -p sunrise-items
   apk:

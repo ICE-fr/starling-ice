@@ -6,6 +6,16 @@ use sunrise_gameplay_common::game::inventory_slots::MOD_MENU_SLOT_BASE;
 use sunrise_gameplay_common::game::inventory_slots::SLOT_POSITIONS;
 use sunrise_gameplay_common::game::inventory_slots::container_slot_index;
 
+fn has_item_decorations(
+    count: u32,
+    count_text: Option<&str>,
+    has_bar: bool,
+    cooldown: f32,
+) -> bool {
+    let no_count = matches!(count_text, Some("")) || (count_text.is_none() && count <= 1);
+    !(!has_bar && cooldown <= 0.0 && no_count)
+}
+
 impl crate::game::ClientGame<'_> {
     pub fn craft_result(&self) -> Option<ItemStack> {
         // A server's result slot is the server's (`CraftingMenu.slotChangedCraftingGrid`).
@@ -362,8 +372,7 @@ impl crate::game::ClientGame<'_> {
             let partial = self.common.clock.fraction() as f32;
             self.common.cooldowns.percent(&group, partial)
         };
-        let no_count = matches!(count_text, Some("")) || (count_text.is_none() && stack.count <= 1);
-        if bar.is_none() && cooldown <= 0.0 && no_count {
+        if !has_item_decorations(stack.count, count_text, bar.is_some(), cooldown) {
             return;
         }
         let decorations = hud_overlays::ItemDecorations {
@@ -835,6 +844,16 @@ mod plain_stack_decorations_tests {
         fixture_root, run_fresh_cases, with_game_role_client,
     };
     use sunrise_gameplay_common::game::execution_role::ExecutionRole;
+
+    #[test]
+    fn synthetic_inventory_decoration_gate() {
+        assert!(!has_item_decorations(1, None, false, 0.0));
+        assert!(!has_item_decorations(64, Some(""), false, 0.0));
+        assert!(has_item_decorations(2, None, false, 0.0));
+        assert!(has_item_decorations(1, Some("1"), false, 0.0));
+        assert!(has_item_decorations(1, Some(""), true, 0.0));
+        assert!(has_item_decorations(1, Some(""), false, 0.5));
+    }
 
     #[test]
     #[ignore = "daily"]
