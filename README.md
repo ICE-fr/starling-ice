@@ -1,3 +1,13 @@
+# Starling ICE
+
+Independent Android ARM64 fork of [Starling 0.9.2](https://github.com/starling-client/starling/tree/v0.9.2), built on [Sunrise](https://github.com/sunrise-org/sunrise). See [LICENSE](LICENSE), [LICENSING.md](LICENSING.md), and [LICENSES](LICENSES).
+
+The [ICE ARM64 baseline workflow](https://github.com/ICE-fr/starling-ice/actions/workflows/ice-arm64.yml) publishes the APK, SHA-256 checksum and profiling symbols once the build passes. The preview app uses `fr.ice.starling.preview`. Its locally generated signing key can differ between runs.
+
+Set the Actions repository variable `STARLING_ICE_MSA_CLIENT_ID` to a fork-owned Microsoft public client ID approved for Minecraft sign-in before testing SkyBlock. Without it the baseline supports offline use. Imports still use the native loader's build and surface checks. Upstream native compilation and update offers are disabled for the baseline.
+
+## Upstream project documentation
+
 <p align="center">
   <img src="https://img.shields.io/badge/Minecraft-Java%2026.3-5D9C3F" alt="Minecraft Java 26.3">
   <img src="https://img.shields.io/badge/Rust-stable-B7410E?logo=rust&logoColor=white" alt="Rust">

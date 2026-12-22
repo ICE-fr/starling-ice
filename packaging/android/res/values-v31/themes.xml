@@ -4,6 +4,6 @@
          first frame, shows the app's icon on the game's dark background. -->
     <style name="Starling.Game" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
         <item name="android:windowSplashScreenBackground">#FF16161C</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ice_launcher</item>
     </style>
 </resources>

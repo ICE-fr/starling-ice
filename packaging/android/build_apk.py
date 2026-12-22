@@ -35,8 +35,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 
-APPLICATION_ID = "io.github.juanluci.starling"
-LABEL = "Starling"
+APPLICATION_ID = "fr.ice.starling"
+LABEL = "Starling ICE"
 # --dev and --preview: an app of its own, installed beside the release (which a build signed with
 # another key cannot install over), with its own folder (StarlingActivity.sharedFolder: StarlingDev,
 # StarlingPreview) and its own sign-in and game files. Preview is what starling-client/starling's
@@ -49,7 +49,7 @@ MIN_SDK = 26  # AAudio (cpal)
 TARGET_SDK = 35
 PLATFORM = 36
 BUILD_TOOLS = "35.0.0"
-NDK = "28.2.13676358"
+NDK = "27.3.13750724"
 ABI = "arm64-v8a"
 TRIPLE = "aarch64-linux-android"
 # Rust target, NDK compiler prefix and NDK C++ runtime directory differ on ARMv7.
@@ -73,11 +73,6 @@ BUILD_ID_FLAGS = "-C link-arg=-Wl,--build-id=sha1"
 # pinned stable Rust take both flags.
 TLS_FLAGS = "-Z has-thread-local=yes"
 BUILD_STD = "-Zbuild-std=std,panic_unwind"
-ICONS = {
-    "mipmap-mdpi": "48x48",
-    "mipmap-xxhdpi": "128x128",
-    "mipmap-xxxhdpi": "256x256",
-}
 # What sunrise-prepare reads from its version folder on the phone (assets/prepare-kit.zip):
 # the pins, original sources and verified original exporter classes. The phone
 # runs these against the player's jars; ARM32's runtime has no javac module.
@@ -389,19 +384,7 @@ def link_resources(aapt2, android_jar, out, assets, variant, abi=ABI):
     (out / "AndroidManifest.xml").write_text(manifest, encoding="utf-8")
     res = out / "res"
     shutil.rmtree(res, ignore_errors=True)
-    for folder, size in ICONS.items():
-        target = res / folder
-        target.mkdir(parents=True)
-        shutil.copyfile(
-            ROOT / "packaging" / "icons" / "hicolor" / size / "apps" / "sunrise.png",
-            target / "ic_launcher.png",
-        )
-    # The window themes (res/: the starting window's icon and background).
-    shutil.copytree(HERE / "res", res, dirs_exist_ok=True)
-    # The Preview's own icon (res-preview/: tools/android_adaptive_icon.py over
-    # packaging/icons/starling-murmuration-preview.svg), so it reads apart from Starling beside it.
-    if variant == "preview":
-        shutil.copytree(HERE / "res-preview", res, dirs_exist_ok=True)
+    shutil.copytree(HERE / "res", res, ignore=shutil.ignore_patterns("mipmap-*"))
     shortcuts = res / "xml" / "shortcuts.xml"
     shortcuts.write_text(shortcuts.read_text(encoding="utf-8").replace("@APPLICATION_ID@", application_id), encoding="utf-8")
     # Match the setup dialogs without loading Rust or the game's renderer.

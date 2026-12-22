@@ -38,12 +38,13 @@
     </queries>
     <application
         android:label="@LABEL@"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/ice_launcher"
         android:hasCode="true"
         android:isGame="true"
         android:appCategory="game"
         android:requestLegacyExternalStorage="true"
         android:extractNativeLibs="true">
+        <profileable android:shell="true" />
         <!-- A task of its own, out of the recents: the game's task stays the game's. -->
         <activity
             android:name="io.github.juanluci.starling.LauncherActivity"

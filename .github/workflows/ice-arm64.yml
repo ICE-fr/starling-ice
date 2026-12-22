@@ -1,0 +1,90 @@
+name: ICE ARM64 baseline
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ice-baseline]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      CARGO_BUILD_JOBS: "1"
+      CARGO_INCREMENTAL: "0"
+      STARLING_ICE_BASELINE: "1"
+      STARLING_ICE_MSA_CLIENT_ID: ${{ vars.STARLING_ICE_MSA_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Install the pinned ARM64 toolchain
+        run: |
+          sdkmanager --install "build-tools;35.0.0" "platforms;android-36" "ndk;27.3.13750724"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
+          bash tools/ci/rustup_install.sh --profile minimal --component rust-src --target aarch64-linux-android
+          cargo install cargo-ndk --version 3.5.4 --locked
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ice-arm64-r27d
+      - name: Stage the game for native mods
+        run: |
+          staging="$RUNNER_TEMP/ice-stage"
+          staged=$(python3 tools/prebuilt_game.py stage "$staging" --widen | tail -1)
+          rsync -a --delete --exclude .git --exclude target "$staged/" ./
+          ls functions.json internals.json loops.json
+          rm -r -- "$staging"
+          python3 tools/android_native_sdk.py prepare
+      - name: Build the independently signed baseline
+        env:
+          RUSTFLAGS: -C prefer-dynamic
+          SUNRISE_ANDROID_KEY_ALIAS: horizon-debug
+        run: |
+          if [ "$(df -BM --output=avail /mnt | tail -1 | tr -dc '0-9')" -ge 24000 ]; then
+            sudo fallocate -l 16G /mnt/ice.swap
+            sudo chmod 600 /mnt/ice.swap
+            sudo mkswap /mnt/ice.swap
+            sudo swapon /mnt/ice.swap
+          fi
+          df -h "$RUNNER_TEMP" "$GITHUB_WORKSPACE"
+          free -h
+          python3 packaging/android/build_apk.py --abi arm64-v8a --profile fast --preview
+      - name: Verify the APK
+        working-directory: target/android
+        run: |
+          set -- starling-*.apk
+          test "$#" -eq 1
+          test -f "$1"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify "$1"
+          "$tools/aapt2" dump badging "$1" | grep -F "package: name='fr.ice.starling.preview'"
+          unzip -tq "$1"
+          unzip -Z1 "$1" | awk '
+            /^lib\// {
+              if ($0 !~ /^lib\/arm64-v8a\//) exit 1
+              if ($0 == "lib/arm64-v8a/libsunrise_android.so") found = 1
+            }
+            END { if (!found) exit 1 }
+          '
+          sha256sum "$1" > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starling-ice-arm64-baseline
+          path: |
+            target/android/starling-*.apk
+            target/android/SHA256SUMS
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starling-ice-arm64-symbols
+          path: target/android/lib*-symbols.so
+          if-no-files-found: error

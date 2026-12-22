@@ -67,10 +67,10 @@ const SHOWN: usize = 4;
 /// with one button. (Not in native_hooks.rs, which keeps no `cfg`.)
 const ID: &str = "starling-native-builds";
 
-// The hosted build service and prebuilt libraries currently target ARM64 only.
-const SERVICE_SUPPORTED: bool = cfg!(target_arch = "aarch64");
+// ICE has no hosted compiler or prebuilt mod store. Keep the local loader's checks intact.
+const SERVICE_SUPPORTED: bool = false;
 fn unsupported() -> String {
-    sunrise_client::lang::tr("starling.native_builds.arm64_only", &[])
+    sunrise_client::lang::tr("starling.ice.native_service_unavailable", &[])
 }
 
 #[derive(Clone, PartialEq)]

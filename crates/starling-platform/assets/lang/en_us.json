@@ -135,6 +135,7 @@
   "starling.calibrate.loading": "Calibrating: opening the test world…",
   "starling.calibrate.running": "Calibrating %s/%s · about %s left · don't touch the screen · Back stops it",
   "starling.native_builds.arm64_only": "The native mod build service currently supports ARM64 only. This app architecture cannot use its builds.",
+  "starling.ice.native_service_unavailable": "Starling ICE does not use the upstream native mod compiler.",
   "starling.native_builds.wrong_architecture": "That native build is for another architecture.",
   "starling.controls.analog": "360-degree movement",
   "starling.controls.analog_hint": "Off uses Java directional movement.",

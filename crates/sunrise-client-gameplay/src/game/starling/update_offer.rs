@@ -168,6 +168,9 @@ impl crate::game::ClientGame<'_> {
         let offer = &mut self.client.update_offer;
         if !offer.started {
             offer.started = true;
+            if option_env!("STARLING_ICE_BASELINE").is_some() {
+                return;
+            }
             // An update installed, or one left: the APK goes.
             let _ = std::fs::remove_dir_all(updates());
             let test = std::env::var("STARLING_UPDATE_TEST")

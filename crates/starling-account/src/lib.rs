@@ -57,8 +57,11 @@ fn account_lock() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Starling's Azure app (a public client: its ID is no secret).
-pub const CLIENT_ID: &str = "f2719b6f-5617-4631-b2d7-a21defa191fc";
+/// Fork-owned Microsoft public client, supplied at build time.
+pub const CLIENT_ID: &str = match option_env!("STARLING_ICE_MSA_CLIENT_ID") {
+    Some(id) => id,
+    None => "",
+};
 /// The only scopes the app was approved for.
 const SCOPE: &str = "XboxLive.signin offline_access";
 const SIGN_IN_AGAIN: &str = "Your Microsoft sign-in expired. Sign in again.";
@@ -70,7 +73,7 @@ const RENEW_BEFORE: u64 = 3600;
 pub fn client_id() -> Option<String> {
     match std::env::var("STARLING_MSA_CLIENT_ID") {
         Ok(id) => Some(id.trim().to_owned()).filter(|id| !id.is_empty()),
-        Err(_) => Some(CLIENT_ID.to_owned()),
+        Err(_) => Some(CLIENT_ID.trim().to_owned()).filter(|id| !id.is_empty()),
     }
 }
 
