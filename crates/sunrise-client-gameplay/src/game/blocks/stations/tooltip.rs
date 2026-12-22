@@ -297,6 +297,15 @@ impl crate::game::ClientGame<'_> {
         item: &PreparedTooltipItem,
         font: &EngineTooltipFont<'_>,
     ) -> Option<(i32, i32)> {
+        self.measure_prepared_item_with(item, font, || self.bundle_description_lines(font.name()))
+    }
+
+    fn measure_prepared_item_with(
+        &self,
+        item: &PreparedTooltipItem,
+        font: &EngineTooltipFont<'_>,
+        bundle_description_lines: impl FnOnce() -> usize,
+    ) -> Option<(i32, i32)> {
         let width = match item {
             PreparedTooltipItem::Text { text, .. } => {
                 self.client
@@ -308,19 +317,22 @@ impl crate::game::ClientGame<'_> {
             PreparedTooltipItem::Bundle { .. } => sunrise_items::bundle::Contents::TOOLTIP_WIDTH,
             PreparedTooltipItem::Custom(component) => component.width(font)?,
         };
-        Some((width, self.prepared_item_height(item, font)?))
+        Some((
+            width,
+            Self::prepared_item_height(item, font, bundle_description_lines)?,
+        ))
     }
 
     fn prepared_item_height(
-        &self,
         item: &PreparedTooltipItem,
         font: &EngineTooltipFont<'_>,
+        bundle_description_lines: impl FnOnce() -> usize,
     ) -> Option<i32> {
         match item {
             PreparedTooltipItem::Text { .. } => Some(10),
             PreparedTooltipItem::Bundle { contents, .. } => {
                 let desc_lines = if contents.items().is_empty() {
-                    self.bundle_description_lines(font.name())
+                    bundle_description_lines()
                 } else {
                     0
                 };
@@ -616,6 +628,10 @@ impl crate::game::ClientGame<'_> {
 
         let tooltip_font = EngineTooltipFont::new(&self.client.gui.atlas.font, &chosen_font);
         let chosen_font_str = tooltip_font.name();
+        // Pre has selected the font. All empty vanilla bundles now share this layout input.
+        let description_lines = std::cell::OnceCell::new();
+        let bundle_description_lines =
+            || *description_lines.get_or_init(|| self.bundle_description_lines(chosen_font_str));
 
         let mut w = 0_i32;
         let mut h = if extra_space_after_first_line && components.len() != 1 {
@@ -624,7 +640,11 @@ impl crate::game::ClientGame<'_> {
             -2_i32
         };
         for component in components.iter() {
-            let (cw, ch) = self.measure_prepared_item(component, &tooltip_font)?;
+            let (cw, ch) = self.measure_prepared_item_with(
+                component,
+                &tooltip_font,
+                bundle_description_lines,
+            )?;
             if cw > w {
                 w = cw;
             }
@@ -661,7 +681,9 @@ impl crate::game::ClientGame<'_> {
                     }
                 }
             }
-            let Some(ch) = self.prepared_item_height(component, &tooltip_font) else {
+            let Some(ch) =
+                Self::prepared_item_height(component, &tooltip_font, bundle_description_lines)
+            else {
                 paint.discard(batch);
                 return None;
             };
@@ -681,7 +703,7 @@ impl crate::game::ClientGame<'_> {
                 PreparedTooltipItem::Text { .. } => {}
                 PreparedTooltipItem::Bundle { contents, .. } => {
                     let description_lines = if contents.items().is_empty() {
-                        self.bundle_description_lines(chosen_font_str)
+                        bundle_description_lines()
                     } else {
                         0
                     };
@@ -711,7 +733,9 @@ impl crate::game::ClientGame<'_> {
                     }
                 }
             }
-            let Some(ch) = self.prepared_item_height(component, &tooltip_font) else {
+            let Some(ch) =
+                Self::prepared_item_height(component, &tooltip_font, bundle_description_lines)
+            else {
                 paint.discard(batch);
                 return None;
             };

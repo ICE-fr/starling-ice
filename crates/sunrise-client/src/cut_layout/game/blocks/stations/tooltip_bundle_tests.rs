@@ -246,6 +246,26 @@ fn bundle_empty_contents_keeps_image() {
             game.measure_prepared_item(&elements[1], &font),
             Some((96, 39))
         );
+        let mut pair: Vec<_> = (0..2)
+            .map(|_| {
+                game.gather_tooltip_components(&stack, vec![], 10, (320.0, 240.0))
+                    .unwrap_ready()
+                    .pop()
+                    .unwrap()
+            })
+            .collect();
+        let mut paired_batch = HudBatch::scratch([320, 240]);
+        let rect = game
+            .draw_prepared_tooltip(
+                &mut paired_batch,
+                Some(&stack),
+                &mut pair,
+                [10, 20],
+                &mod_api::DefaultTooltipPositioner,
+                false,
+            )
+            .unwrap();
+        assert_eq!([rect[2], rect[3]], [96.0, 76.0]);
         let batch = draw(game, &stack);
         grid(game, &batch, 20.0, false);
         // Content top 8 + two text lines 20 + image 39 + outer extent 4.
