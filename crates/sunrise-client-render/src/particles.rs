@@ -5697,6 +5697,25 @@ mod tests {
     }
 
     #[test]
+    fn synthetic_particle_extraction_workloads() {
+        const FRAMES: u32 = 512;
+        let mut out = Vec::new();
+        for count in [0, 64] {
+            let engine = smoke_at(&vec![[0.0, 0.0, -5.0]; count]);
+            let started = std::time::Instant::now();
+            for _ in 0..FRAMES {
+                out.clear();
+                engine.render(DVec3::ZERO, Quat::IDENTITY, 0.5, &|_| 0xf0, &mut out);
+                assert_eq!(out.len(), count * 4);
+            }
+            println!(
+                "{count} particles: {:?}/frame over {FRAMES} frames",
+                started.elapsed() / FRAMES
+            );
+        }
+    }
+
+    #[test]
     fn particles_outside_the_pulled_back_frustum_make_no_quads() {
         use crate::gfx::{Frustum, JoinedFrusta, world_projection};
         let view = JoinedFrusta::from(Frustum::from_view_projection(world_projection(
