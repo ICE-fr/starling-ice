@@ -4634,9 +4634,15 @@ impl ParticleEngine {
         light_at: &dyn Fn([i32; 3]) -> u8,
         out: &mut Vec<Vertex>,
     ) {
-        let mut light_cache = ParticleLightCache::default();
         let mut additive = self.additive.lock().unwrap_or_else(|e| e.into_inner());
         additive.clear();
+        if self.particles.is_empty()
+            && self.groups.iter().all(|group| group.particles.is_empty())
+            && self.polytone_gpu.records() == 0
+        {
+            return;
+        }
+        let mut light_cache = ParticleLightCache::default();
         let mut quads = ParticleQuadFrame {
             engine: self,
             camera,
@@ -5669,6 +5675,25 @@ mod tests {
         let mut out = Vec::new();
         engine.render_in_view(DVec3::ZERO, Quat::IDENTITY, 0.5, view, &|_| 0xf0, &mut out);
         out.len()
+    }
+
+    #[test]
+    fn an_empty_particle_frame_clears_additive_without_touching_other_vertices() {
+        let mut out = Vec::new();
+        smoke_at(&[[0.0, 0.0, -5.0]]).render(DVec3::ZERO, Quat::IDENTITY, 0.5, &|_| 0xf0, &mut out);
+        let vertices = out.len();
+        assert!(vertices > 0);
+        let engine = smoke_at(&[]);
+        engine.additive.lock().unwrap().extend_from_slice(&out);
+        engine.render(
+            DVec3::ZERO,
+            Quat::IDENTITY,
+            0.5,
+            &|_| panic!("empty frame sampled light"),
+            &mut out,
+        );
+        assert_eq!(out.len(), vertices);
+        assert!(engine.additive.lock().unwrap().is_empty());
     }
 
     #[test]

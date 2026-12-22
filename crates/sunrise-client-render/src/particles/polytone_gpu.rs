@@ -269,7 +269,7 @@ impl Store {
             light_at,
             surface,
         } = *frame;
-        if !self.fallback {
+        if !self.fallback || self.records.is_empty() {
             return;
         }
         let Some(&(rect, _)) = atlas.get(&self.sprite) else {
