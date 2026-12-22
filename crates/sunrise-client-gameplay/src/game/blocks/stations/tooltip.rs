@@ -208,17 +208,16 @@ fn report_tooltip_prepare_error(err: &TooltipComponentPrepareError) {
 impl crate::game::ClientGame<'_> {
     /// `getEmptyBundleDescriptionTextHeight`'s lines: the empty bundle's description wrapped at
     /// the grid's width in `default_font`.
-    fn bundle_description_lines(&self, default_font: &str) -> usize {
+    fn split_bundle_description(&self, default_font: &str) -> Vec<sunrise_game_data::text::Text> {
         let text = sunrise_game_data::text::Text::translate(
             "item.minecraft.bundle.empty.description",
             &[],
         );
-        self.client
-            .gui
-            .atlas
-            .font
-            .split_formatted_with_font(&text, 96.0, default_font)
-            .len()
+        self.client.gui.atlas.font.split_formatted_with_font(
+            &text,
+            sunrise_items::bundle::Contents::TOOLTIP_WIDTH as f32,
+            default_font,
+        )
     }
 
     /// `Item.getTooltipImage`: asks the item's `ItemPart::tooltip_image` if one listens, falling
@@ -297,7 +296,9 @@ impl crate::game::ClientGame<'_> {
         item: &PreparedTooltipItem,
         font: &EngineTooltipFont<'_>,
     ) -> Option<(i32, i32)> {
-        self.measure_prepared_item_with(item, font, || self.bundle_description_lines(font.name()))
+        self.measure_prepared_item_with(item, font, || {
+            self.split_bundle_description(font.name()).len()
+        })
     }
 
     fn measure_prepared_item_with(
@@ -630,8 +631,12 @@ impl crate::game::ClientGame<'_> {
         let chosen_font_str = tooltip_font.name();
         // Pre has selected the font. All empty vanilla bundles now share this layout input.
         let description_lines = std::cell::OnceCell::new();
-        let bundle_description_lines =
-            || *description_lines.get_or_init(|| self.bundle_description_lines(chosen_font_str));
+        let bundle_description = || {
+            description_lines
+                .get_or_init(|| self.split_bundle_description(chosen_font_str))
+                .as_slice()
+        };
+        let bundle_description_lines = || bundle_description().len();
 
         let mut w = 0_i32;
         let mut h = if extra_space_after_first_line && components.len() != 1 {
@@ -702,18 +707,18 @@ impl crate::game::ClientGame<'_> {
             match component {
                 PreparedTooltipItem::Text { .. } => {}
                 PreparedTooltipItem::Bundle { contents, .. } => {
-                    let description_lines = if contents.items().is_empty() {
-                        bundle_description_lines()
+                    let description = if contents.items().is_empty() {
+                        bundle_description()
                     } else {
-                        0
+                        &[]
                     };
                     let layout = contents.tooltip_layout(
                         x as f32,
                         local_y as f32,
                         w as f32,
-                        description_lines,
+                        description.len(),
                     );
-                    self.draw_bundle_tooltip(batch, &layout, chosen_font_str);
+                    self.draw_bundle_tooltip(batch, &layout, description, chosen_font_str);
                     self.draw_bundle_selected_name(
                         batch,
                         &layout,

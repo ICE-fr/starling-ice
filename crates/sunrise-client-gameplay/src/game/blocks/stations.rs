@@ -1987,6 +1987,7 @@ impl crate::game::ClientGame<'_> {
         &self,
         batch: &mut HudBatch,
         layout: &sunrise_items::bundle::TooltipLayout,
+        description: &[sunrise_game_data::text::Text],
         default_font: &str,
     ) {
         for (i, (at, stack)) in layout.slots.iter().enumerate() {
@@ -2034,19 +2035,12 @@ impl crate::game::ClientGame<'_> {
                 default_font,
             );
         }
-        if let Some((at, description)) = layout
-            .empty_description
-            .zip(Some("item.minecraft.bundle.empty.description"))
-        {
-            let text = sunrise_game_data::text::Text::translate(description, &[]);
+        if let Some(at) = layout.empty_description {
             let mut ty = at[1];
-            for line in atlas
-                .font
-                .split_formatted_with_font(&text, layout.width, default_font)
-            {
+            for line in description {
                 batch.text_styled_with_font(
                     atlas,
-                    &line,
+                    line,
                     [at[0], ty],
                     0xFFAA_AAAA,
                     false,
