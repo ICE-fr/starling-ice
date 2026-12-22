@@ -7,6 +7,10 @@ on:
         description: Run GUI tests without building an APK
         type: boolean
         default: false
+      experimental:
+        description: Build and publish a benchmarking prerelease after hosted tests
+        type: boolean
+        default: false
   push:
     branches: [ice-baseline]
 
@@ -16,7 +20,7 @@ permissions:
 jobs:
   gui-tests:
     if: ${{ !github.event.repository.private && (github.ref_name != 'ice-baseline' || inputs.test_only) }}
-    runs-on: ${{ !inputs.test_only && vars.ICE_PRIVATE_GUI_RUNNER == 'true' && 'ice-private-gui' || 'ubuntu-24.04' }}
+    runs-on: ${{ !inputs.test_only && !inputs.experimental && vars.ICE_PRIVATE_GUI_RUNNER == 'true' && 'ice-private-gui' || 'ubuntu-24.04' }}
     timeout-minutes: 120
     env:
       CARGO_BUILD_JOBS: "1"
@@ -26,10 +30,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Report full-resource parity status
-        if: inputs.test_only
-        run: echo 'Full Minecraft fixture parity (inventory rendering, container geometry, and tooltip geometry) is blocked on this hosted run. Test-only results do not satisfy the optimized APK gate.' >> "$GITHUB_STEP_SUMMARY"
+        if: inputs.test_only || inputs.experimental
+        run: echo 'Full Minecraft fixture parity (inventory rendering, container geometry, and tooltip geometry) is blocked on this hosted run. Hosted results apply to experimental builds only. Production parity remains required.' >> "$GITHUB_STEP_SUMMARY"
       - name: Check release parity fixture inputs
-        if: ${{ !inputs.test_only }}
+        if: ${{ !inputs.test_only && !inputs.experimental }}
         run: |
           python3 - <<'PYTHON'
           import json
@@ -71,12 +75,12 @@ jobs:
         with:
           shared-key: ice-gui-host
       - uses: actions/setup-java@v4
-        if: ${{ !inputs.test_only && vars.ICE_PRIVATE_GUI_RUNNER == 'true' }}
+        if: ${{ !inputs.test_only && !inputs.experimental && vars.ICE_PRIVATE_GUI_RUNNER == 'true' }}
         with:
           distribution: temurin
           java-version: "25"
       - name: Prepare or validate the private Minecraft fixture
-        if: ${{ !inputs.test_only }}
+        if: ${{ !inputs.test_only && !inputs.experimental }}
         run: |
           if [ -z "${SUNRISE_TEST_RESOURCES:-}" ]; then
             SUNRISE_TEST_RESOURCES="$RUNNER_TEMP/ice-test-resources"
@@ -87,7 +91,7 @@ jobs:
           echo "SUNRISE_TEST_RESOURCES=$(realpath "$SUNRISE_TEST_RESOURCES")" >> "$GITHUB_ENV"
       - name: Discover and run targeted GUI regressions
         env:
-          ICE_TEST_ONLY: ${{ inputs.test_only }}
+          ICE_FIXTURE_FREE: ${{ inputs.test_only || inputs.experimental }}
         run: |
           targeted() {
             local package=$1 name=$2 listing result
@@ -103,17 +107,29 @@ jobs:
           targeted sunrise-client-lib item_render::glint_tests::gui_memo_6_foil_not_cached_and_end_gui_frame_drops_animated_slots
           targeted sunrise-client-gameplay game::client_side::inventory_slots_client::plain_stack_decorations_tests::synthetic_inventory_decoration_gate
           targeted sunrise-client-gameplay game::client_side::inventory_slots_client::plain_stack_decorations_tests::plain_stack_inherits_prototype_damage_and_bundle_contents_for_item_bar
-          if [ "$ICE_TEST_ONLY" != true ]; then
+          targeted sunrise-client-lib item_render::glint_tests::gui_special_foil_projects_in_slot_and_oversized_target_pose_before_screen_placement
+          targeted sunrise-client-render particles::tests::an_empty_particle_frame_clears_additive_without_touching_other_vertices
+          targeted sunrise-client-render particles::tests::the_culled_path_applies_the_same_frustum_test
+          if [ "$ICE_FIXTURE_FREE" != true ]; then
             test -d "$SUNRISE_TEST_RESOURCES"
             targeted sunrise-client-gameplay game::client_side::inventory_slots_client::plain_stack_decorations_tests::plain_stack_decorations_fast_path_skips_only_plain_and_keeps_count_damage_cooldown --include-ignored
           fi
+      - name: Run the synthetic particle benchmark
+        run: |
+          name=particles::tests::synthetic_particle_extraction_workloads
+          cargo test --locked --quiet -p sunrise-client-render --lib "$name" -- --list --exact | grep -Fx "$name: test"
+          result=$(cargo test --locked --quiet -p sunrise-client-render --lib "$name" -- --exact --nocapture)
+          printf '%s\n' "$result"
+          grep -Eq 'test result: ok\. 1 passed; 0 failed; 0 ignored;' <<< "$result"
       - name: Run the integrated GUI library suite
-        run: cargo test --locked --quiet --lib --no-fail-fast -p sunrise-client -p sunrise-client-lib -p sunrise-client-gameplay -p sunrise-items
+        run: cargo test --locked --quiet --lib --no-fail-fast -p sunrise-client -p sunrise-client-lib -p sunrise-client-gameplay -p sunrise-client-render -p sunrise-items
   apk:
     needs: gui-tests
     if: >-
       ${{ !cancelled() && !github.event.repository.private && !inputs.test_only &&
-          (github.ref_name == 'ice-baseline' || needs.gui-tests.result == 'success') }}
+          ((!inputs.experimental && github.ref_name == 'ice-baseline') ||
+           (needs.gui-tests.result == 'success' &&
+            (!inputs.experimental || github.ref_name == 'ice-tooltip-batch'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
@@ -180,6 +196,16 @@ jobs:
             END { if (!found) exit 1 }
           '
           sha256sum "$1" > SHA256SUMS
+      - name: Match the debug symbols to the packaged library
+        working-directory: target/android
+        run: |
+          scratch=$(mktemp -d)
+          trap 'rm -r -- "$scratch"' EXIT
+          unzip -p starling-*.apk lib/arm64-v8a/libsunrise_android.so > "$scratch/packaged.so"
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+            --strip-unneeded -o "$scratch/from-symbols.so" libsunrise_android-symbols.so
+          cmp "$scratch/packaged.so" "$scratch/from-symbols.so"
+          sha256sum libsunrise_android-symbols.so > SYMBOLS.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: starling-ice-arm64-baseline
@@ -190,5 +216,32 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: starling-ice-arm64-symbols
-          path: target/android/lib*-symbols.so
+          path: |
+            target/android/lib*-symbols.so
+            target/android/SYMBOLS.sha256
           if-no-files-found: error
+  publish-experimental:
+    needs: apk
+    if: ${{ inputs.experimental && !inputs.test_only && github.ref_name == 'ice-tooltip-batch' && needs.apk.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: starling-ice-arm64-*
+          merge-multiple: true
+          path: dist
+      - name: Publish the verified benchmarking prerelease
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c SHA256SUMS
+          sha256sum -c SYMBOLS.sha256
+          gh release create "ice-experimental-${GITHUB_SHA:0:12}" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Starling ICE experimental ARM64 (${GITHUB_SHA:0:12})" \
+            --notes "Device benchmarking build. Hosted tests passed. Full-resource parity and device compatibility remain unverified. Source: https://github.com/$GH_REPO/tree/$GITHUB_SHA" \
+            starling-*.apk SHA256SUMS libsunrise_android-symbols.so SYMBOLS.sha256
