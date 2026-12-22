@@ -2,6 +2,11 @@ name: ICE ARM64 baseline
 
 on:
   workflow_dispatch:
+    inputs:
+      test_only:
+        description: Run GUI tests without building an APK
+        type: boolean
+        default: false
   push:
     branches: [ice-baseline]
 
@@ -10,7 +15,7 @@ permissions:
 
 jobs:
   gui-tests:
-    if: ${{ !github.event.repository.private && github.ref_name == 'ice-tooltip-batch' }}
+    if: ${{ !github.event.repository.private && (github.ref_name != 'ice-baseline' || inputs.test_only) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -37,7 +42,7 @@ jobs:
         run: |
           targeted() {
             local result
-            result=$(cargo test --locked --quiet -p "$1" --lib "$2" -- --quiet)
+            result=$(cargo test --locked --quiet -p "$1" --lib "$2")
             printf '%s\n' "$result"
             grep -Eq 'test result: ok\. [1-9][0-9]* passed' <<< "$result"
           }
@@ -46,10 +51,12 @@ jobs:
           targeted sunrise-client-gameplay plain_stack_decorations_fast_path_skips_only_plain_and_keeps_count_damage_cooldown
           targeted sunrise-client gui_memo_6_foil_not_cached_and_end_gui_frame_drops_animated_slots
       - name: Run the integrated GUI library suite
-        run: cargo test --locked --quiet --lib --no-fail-fast -p sunrise-client -p sunrise-client-gameplay -p sunrise-items -- --quiet
+        run: cargo test --locked --quiet --lib --no-fail-fast -p sunrise-client -p sunrise-client-gameplay -p sunrise-items
   apk:
     needs: gui-tests
-    if: ${{ !cancelled() && !github.event.repository.private }}
+    if: >-
+      ${{ !cancelled() && !github.event.repository.private && !inputs.test_only &&
+          (github.ref_name == 'ice-baseline' || needs.gui-tests.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
