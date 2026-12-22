@@ -9,8 +9,47 @@ permissions:
   contents: read
 
 jobs:
+  gui-tests:
+    if: ${{ !github.event.repository.private && github.ref_name == 'ice-tooltip-batch' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: "1"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      RUST_TEST_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned host test toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libasound2-dev libudev-dev
+          bash tools/ci/rustup_install.sh --profile minimal
+          if sudo fallocate -l 12G /mnt/ice-tests.swap &&
+             sudo chmod 600 /mnt/ice-tests.swap &&
+             sudo mkswap /mnt/ice-tests.swap >/dev/null; then
+            sudo swapon /mnt/ice-tests.swap || true
+          fi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ice-gui-host
+      - name: Run targeted GUI regressions
+        run: |
+          targeted() {
+            local result
+            result=$(cargo test --locked --quiet -p "$1" --lib "$2" -- --quiet)
+            printf '%s\n' "$result"
+            grep -Eq 'test result: ok\. [1-9][0-9]* passed' <<< "$result"
+          }
+          targeted sunrise-items an_empty_bundles_height_follows_its_description_lines
+          targeted sunrise-client-gameplay wrap_tooltip_width_matches_neoforge_client_hooks
+          targeted sunrise-client-gameplay plain_stack_decorations_fast_path_skips_only_plain_and_keeps_count_damage_cooldown
+          targeted sunrise-client gui_memo_6_foil_not_cached_and_end_gui_frame_drops_animated_slots
+      - name: Run the integrated GUI library suite
+        run: cargo test --locked --quiet --lib --no-fail-fast -p sunrise-client -p sunrise-client-gameplay -p sunrise-items -- --quiet
   apk:
-    if: ${{ !github.event.repository.private }}
+    needs: gui-tests
+    if: ${{ !cancelled() && !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
