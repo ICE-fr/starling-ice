@@ -2092,9 +2092,16 @@ fn gui_memo_6_foil_not_cached_and_end_gui_frame_drops_animated_slots() {
     let sprites = dummy_hud_sprites(&["item/enchanted_book"]);
 
     let stone = sunrise_items::items::ItemStack::new("minecraft:stone", 1);
-    let _ = draw_with_memo(&renderer, &sprites, &stone, 2.0, false);
+    let initial = draw_with_memo(&renderer, &sprites, &stone, 2.0, false);
     assert_eq!(renderer.gui_resolved_len(), 1);
     assert_eq!(renderer.gui_atlas_used_len(), 1);
+    renderer.end_gui_frame();
+    assert_eq!(renderer.gui_atlas_used_len(), 1);
+    assert_eq!(
+        draw_with_memo(&renderer, &sprites, &stone, 2.0, false),
+        initial
+    );
+    assert_eq!(renderer.gui_resolved_hits(), 1);
 
     // Foil potion: never enters resolved memo; its atlas slot is dropped at end_gui_frame.
     let mut foil_potion = potion_stack("minecraft:healing", Some(0x00FF_00FF));
@@ -2121,6 +2128,8 @@ fn gui_memo_6_foil_not_cached_and_end_gui_frame_drops_animated_slots() {
         1,
         "static entry must survive end_gui_frame"
     );
+    renderer.end_gui_frame();
+    assert_eq!(renderer.gui_atlas_used_len(), 1);
 
     fs::remove_dir_all(root).ok();
 }

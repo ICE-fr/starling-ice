@@ -749,6 +749,7 @@ pub(crate) struct GuiItemAtlasSlots {
     free: Vec<bool>,
     used_this_frame: Vec<bool>,
     used: FxHashMap<SlotKey, SlotEntry>,
+    has_slots_to_discard: bool,
     resolved_hdr_on: bool,
     frame_seq: u64,
     /// Fast-path memo for plain unit-count GUI stacks (`damage == 0, extra == None, count == 1,
@@ -1072,6 +1073,9 @@ impl GuiItemAtlasSlots {
     pub(crate) fn end_frame(&mut self) {
         self.frame_seq = self.frame_seq.wrapping_add(1);
         self.used_this_frame.fill(false);
+        if !std::mem::take(&mut self.has_slots_to_discard) {
+            return;
+        }
         let free = &mut self.free;
         self.used.retain(|_, entry| {
             if entry.discard_after_frame {
@@ -1105,6 +1109,8 @@ impl GuiItemAtlasSlots {
         scale: u32,
         max_texture_size: u32,
     ) -> u32 {
+        // Keep this set through atlas growth, which reinserts live slots after reset.
+        self.has_slots_to_discard |= animated;
         if let Some(entry) = self.used.get_mut(&key) {
             entry.discard_after_frame |= animated;
             if let Some(flag) = self.used_this_frame.get_mut(entry.index as usize) {
