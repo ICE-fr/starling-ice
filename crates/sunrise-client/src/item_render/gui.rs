@@ -287,10 +287,13 @@ pub fn draw_with_frame_and_slot(
         return;
     }
     let gui_scale = batch.scale.max(1.0);
-    let slot = match preallocated_slot {
-        Some(slot) => slot,
-        None => (!is_oversized_target(state)).then(|| env.renderer.gui_item_slot(state, gui_scale)),
-    };
+    let oversized = preallocated_slot.is_none().then(|| oversized_target(state));
+    let slot = preallocated_slot.unwrap_or_else(|| {
+        oversized
+            .flatten()
+            .is_none()
+            .then(|| env.renderer.gui_item_slot(state, gui_scale))
+    });
     // A static item drawn where it was drawn before at the same physical slot and
     // GUI scale gives the same vertices: take them instead of submitting, sorting
     // and clipping its quads again.
@@ -318,6 +321,7 @@ pub fn draw_with_frame_and_slot(
         frame,
         None,
         slot,
+        oversized.unwrap_or_else(|| oversized_target(state)),
     );
     if let Some(key) = key
         && let Ok(mut drawn) = env.renderer.gui_drawn.lock()
@@ -358,6 +362,7 @@ pub fn draw_scissored(
         GlintFrame::default(),
         Some(scissor),
         None,
+        oversized_target(state),
     );
 }
 
@@ -1185,13 +1190,26 @@ impl GuiItemAtlasSlots {
 
 /// Whether `state` uses vanilla's `OversizedItemRenderer` target instead of `GuiItemAtlas`.
 fn is_oversized_target(state: &ItemRenderState) -> bool {
+    oversized_target(state).is_some()
+}
+
+#[derive(Clone, Copy)]
+struct OversizedTarget {
+    size: [i32; 2],
+    bound: [f32; 2],
+}
+
+fn oversized_target(state: &ItemRenderState) -> Option<OversizedTarget> {
     if !state.oversized_in_gui {
-        return false;
+        return None;
     }
     let (lo, hi) = state.bounding_box();
-    let actual_x_size = ((f64::from(hi.x) - f64::from(lo.x)) * 16.0).ceil() as i32;
-    let actual_y_size = ((f64::from(hi.y) - f64::from(lo.y)) * 16.0).ceil() as i32;
-    actual_x_size > 16 || actual_y_size > 16
+    let width = ((f64::from(hi.x) - f64::from(lo.x)) * 16.0).ceil() as i32;
+    let height = ((f64::from(hi.y) - f64::from(lo.y)) * 16.0).ceil() as i32;
+    (width > 16 || height > 16).then_some(OversizedTarget {
+        size: [width, height],
+        bound: [lo.x, hi.y],
+    })
 }
 
 /// Vanilla's pre-placement GUI pose (`GuiItemAtlas.drawToSlot` or `OversizedItemRenderer`),
@@ -1202,31 +1220,31 @@ fn gui_target_pose(
     renderer: &ItemRenderer,
     gui_scale: f32,
     preallocated_slot: Option<(u32, u32)>,
+    oversized: Option<OversizedTarget>,
 ) -> (Mat4, f32, f32, f32, f32) {
-    if state.oversized_in_gui {
-        let (lo, hi) = state.bounding_box();
-        let actual_x_size = ((f64::from(hi.x) - f64::from(lo.x)) * 16.0).ceil() as i32;
-        let actual_y_size = ((f64::from(hi.y) - f64::from(lo.y)) * 16.0).ceil() as i32;
-        if actual_x_size > 16 || actual_y_size > 16 {
-            let floored_x_offset = ((f64::from(lo.x) * 16.0) as f32).floor() as i32;
-            let floored_y_offset = ((f64::from(hi.y) * 16.0) as f32).floor() as i32;
-            let rel_x0 = floored_x_offset + 8;
-            let rel_y0 = -floored_y_offset + 8;
-            let width = actual_x_size as f32 * gui_scale;
-            let height = actual_y_size as f32 * gui_scale;
-            let scale = gui_scale * 16.0;
-            let center_x = (rel_x0 + rel_x0 + actual_x_size) as f32 * 0.5;
-            let center_y = (rel_y0 + rel_y0 + actual_y_size) as f32 * 0.5;
-            let pose = Mat4::from_translation(Vec3::new(width * 0.5, height * 0.5, 0.0))
-                * Mat4::from_scale(Vec3::new(scale, scale, -scale))
-                * Mat4::from_scale(Vec3::new(1.0, -1.0, -1.0))
-                * Mat4::from_translation(Vec3::new(
-                    (8.0 - center_x) / 16.0,
-                    (center_y - 8.0) / 16.0,
-                    0.0,
-                ));
-            return (pose, rel_x0 as f32, rel_y0 as f32, 0.0, 0.0);
-        }
+    if let Some(OversizedTarget {
+        size: [actual_x_size, actual_y_size],
+        bound: [left, top],
+    }) = oversized
+    {
+        let floored_x_offset = ((f64::from(left) * 16.0) as f32).floor() as i32;
+        let floored_y_offset = ((f64::from(top) * 16.0) as f32).floor() as i32;
+        let rel_x0 = floored_x_offset + 8;
+        let rel_y0 = -floored_y_offset + 8;
+        let width = actual_x_size as f32 * gui_scale;
+        let height = actual_y_size as f32 * gui_scale;
+        let scale = gui_scale * 16.0;
+        let center_x = (rel_x0 + rel_x0 + actual_x_size) as f32 * 0.5;
+        let center_y = (rel_y0 + rel_y0 + actual_y_size) as f32 * 0.5;
+        let pose = Mat4::from_translation(Vec3::new(width * 0.5, height * 0.5, 0.0))
+            * Mat4::from_scale(Vec3::new(scale, scale, -scale))
+            * Mat4::from_scale(Vec3::new(1.0, -1.0, -1.0))
+            * Mat4::from_translation(Vec3::new(
+                (8.0 - center_x) / 16.0,
+                (center_y - 8.0) / 16.0,
+                0.0,
+            ));
+        return (pose, rel_x0 as f32, rel_y0 as f32, 0.0, 0.0);
     }
     let (slot_x, slot_y) =
         preallocated_slot.unwrap_or_else(|| renderer.gui_item_slot(state, gui_scale));
@@ -1254,10 +1272,11 @@ fn draw_now(
     frame: GlintFrame,
     scissor: Option<[f32; 4]>,
     preallocated_slot: Option<(u32, u32)>,
+    oversized: Option<OversizedTarget>,
 ) {
     let gui_scale = batch.scale.max(1.0);
     let (target_pose, rel_x0, rel_y0, slot_left, slot_top) =
-        gui_target_pose(state, renderer, gui_scale, preallocated_slot);
+        gui_target_pose(state, renderer, gui_scale, preallocated_slot, oversized);
     let mut quads: Vec<ItemQuad> = Vec::new();
     state.submit(renderer, sprites, host, target_pose, &mut quads);
     // Place submitted target-space geometry onto the GUI screen after decal UV3 projection.

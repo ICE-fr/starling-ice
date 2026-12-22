@@ -1513,6 +1513,7 @@ fn gui_special_foil_projects_in_slot_and_oversized_target_pose_before_screen_pla
         "at physical atlas slot (16, 0) scale 1, 2^-20 offset must round away to match offset 0.0"
     );
     // Oversized item bypasses `GuiItemAtlas` (origin `(0, 0)`), so `2^-20` still survives.
+    let slots_before_oversized = renderer.gui_atlas_used_len();
     let shifted_over = make_state(eps, true);
     let centered_over = make_state(0.0, true);
     assert_ne!(
@@ -1520,6 +1521,7 @@ fn gui_special_foil_projects_in_slot_and_oversized_target_pose_before_screen_pla
         draw_glint_bits(&centered_over, 1.0, 0.0, 0.0),
         "oversized item must not inherit GuiItemAtlas slot (16, 0)"
     );
+    assert_eq!(renderer.gui_atlas_used_len(), slots_before_oversized);
 
     fs::remove_dir_all(root).ok();
 }
