@@ -1969,9 +1969,10 @@ impl crate::game::ClientGame<'_> {
             return;
         };
         let name = self.styled_stack_name(stack);
-        let lines = Self::resolved(&[(name, self.rarity_color(stack))]);
+        let color = self.rarity_color(stack);
+        let name = name.resolve_legacy();
         let atlas = &self.client.gui.atlas;
-        let tw = atlas.font.width_text_with_font(&lines[0].0, default_font);
+        let tw = atlas.font.width_text_with_font(&name, default_font);
         let center = x + (w / 2.0).floor() - 12.0;
         let (px, py) = tooltip_position(
             (center - (tw / 2.0).floor(), y - 15.0),
@@ -1979,7 +1980,7 @@ impl crate::game::ClientGame<'_> {
             (tw, 8.0),
         );
         self.tooltip_box(batch, Some(stack), px, py, tw, 8.0);
-        batch.text_styled_with_font(atlas, &lines[0].0, [px, py], lines[0].1, true, default_font);
+        batch.text_styled_with_font(atlas, &name, [px, py], color, true, default_font);
     }
     /// `ClientBundleTooltip.extractImage`: the slots, the count past them and
     /// the progress bar.
@@ -1992,15 +1993,14 @@ impl crate::game::ClientGame<'_> {
     ) {
         for (i, (at, stack)) in layout.slots.iter().enumerate() {
             let selected = layout.selected == Some(i);
-            let sprite = |name: &str| format!("container/bundle/{name}");
             sunrise_client::ui::nine_slice(
                 batch,
                 &self.client.gui.atlas,
-                &sprite(if selected {
-                    "slot_highlight_back"
+                if selected {
+                    "container/bundle/slot_highlight_back"
                 } else {
-                    "slot_background"
-                }),
+                    "container/bundle/slot_background"
+                },
                 at[0],
                 at[1],
                 24.0,
@@ -2013,7 +2013,7 @@ impl crate::game::ClientGame<'_> {
                 sunrise_client::ui::nine_slice(
                     batch,
                     &self.client.gui.atlas,
-                    &sprite("slot_highlight_front"),
+                    "container/bundle/slot_highlight_front",
                     x,
                     y,
                     24.0,
