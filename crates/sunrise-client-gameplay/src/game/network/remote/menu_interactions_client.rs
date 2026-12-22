@@ -592,13 +592,15 @@ impl crate::game::ClientGame<'_> {
             }
         };
         let title = menu_title(&p.title);
-        self.remote_set_menu(Some((p.container, menu.clone())), Some(title));
+        let craft_size = if menu == "minecraft:crafting" { 3 } else { 2 };
+        self.remote_set_menu(Some((p.container, menu)), Some(title));
         if let Some(remote) = self.client.remote.as_mut() {
             remote.menu.opening = opening;
         }
-        self.common.craft_size = if menu == "minecraft:crafting" { 3 } else { 2 };
+        self.common.craft_size = craft_size;
         self.common.container = None;
         if let Some(entity) = entity {
+            let backing_slots = entity.slots().len();
             // The clicked block shows the menu when it holds that container;
             // an ender chest's or a double chest's slots are no one block's,
             // so they go under a key no block has.
@@ -609,12 +611,10 @@ impl crate::game::ClientGame<'_> {
                     .facts()
                     .get(self.common.world.block(k.0, k.1, k.2))
                     .name;
-                BlockEntity::for_block(name).is_some_and(|e| {
-                    e.id() == entity.id() && e.slots().len() == entity.slots().len()
-                })
+                BlockEntity::for_block(name)
+                    .is_some_and(|e| e.id() == entity.id() && e.slots().len() == backing_slots)
             };
             let key = target.filter(holds).unwrap_or((i32::MIN, 0, 0));
-            let backing_slots = entity.slots().len();
             self.common.world.block_entities.insert(key, entity);
             self.common.container = Some(key);
             if !self.open_native_screen(key, target, backing_slots, extra) {
