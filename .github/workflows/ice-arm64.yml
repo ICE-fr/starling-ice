@@ -16,7 +16,7 @@ permissions:
 jobs:
   gui-tests:
     if: ${{ !github.event.repository.private && (github.ref_name != 'ice-baseline' || inputs.test_only) }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.ICE_PRIVATE_GUI_RUNNER == 'true' && 'ice-private-gui' || 'ubuntu-24.04' }}
     timeout-minutes: 120
     env:
       CARGO_BUILD_JOBS: "1"
@@ -41,15 +41,41 @@ jobs:
       - name: Run targeted GUI regressions
         run: |
           targeted() {
-            local result
-            result=$(cargo test --locked --quiet -p "$1" --lib "$2")
+            local package=$1 filter=$2 result
+            shift 2
+            result=$(cargo test --locked --quiet -p "$package" --lib "$filter" -- "$@")
             printf '%s\n' "$result"
-            grep -Eq 'test result: ok\. [1-9][0-9]* passed' <<< "$result"
+            grep -Eq 'test result: ok\. 1 passed; 0 failed; 0 ignored;' <<< "$result"
           }
           targeted sunrise-items an_empty_bundles_height_follows_its_description_lines
           targeted sunrise-client-gameplay wrap_tooltip_width_matches_neoforge_client_hooks
-          targeted sunrise-client-gameplay plain_stack_decorations_fast_path_skips_only_plain_and_keeps_count_damage_cooldown
           targeted sunrise-client gui_memo_6_foil_not_cached_and_end_gui_frame_drops_animated_slots
+      - uses: actions/setup-java@v4
+        if: vars.ICE_PRIVATE_GUI_RUNNER == 'true'
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Prepare the private Minecraft 26.3 fixture
+        run: |
+          if [ -z "${SUNRISE_TEST_RESOURCES:-}" ]; then
+            if [ ! -d "${SUNRISE_MINECRAFT_DIR:-}" ] || [ ! -f "${SUNRISE_SERVER_JAR:-}" ]; then
+              echo "::error::The ignored inventory test needs an ice-private-gui runner with SUNRISE_TEST_RESOURCES or SUNRISE_MINECRAFT_DIR and SUNRISE_SERVER_JAR."
+              exit 1
+            fi
+            export SUNRISE_TEST_RESOURCES="$RUNNER_TEMP/ice-test-resources"
+            cargo run --locked --quiet -p sunrise-prepare -- --prepare --complete --output "$SUNRISE_TEST_RESOURCES"
+          fi
+          for entry in sunrise-resources.json items.json facts.json assets; do
+            test -e "$SUNRISE_TEST_RESOURCES/$entry" || { echo "::error::Missing fixture entry $entry"; exit 1; }
+          done
+          echo "SUNRISE_TEST_RESOURCES=$(realpath "$SUNRISE_TEST_RESOURCES")" >> "$GITHUB_ENV"
+      - name: Run the ignored inventory regression
+        run: |
+          result=$(cargo test --locked --quiet -p sunrise-client-gameplay --lib \
+            game::client_side::inventory_slots_client::plain_stack_decorations_tests::plain_stack_decorations_fast_path_skips_only_plain_and_keeps_count_damage_cooldown \
+            -- --include-ignored --exact)
+          printf '%s\n' "$result"
+          grep -Eq 'test result: ok\. 1 passed; 0 failed; 0 ignored;' <<< "$result"
       - name: Run the integrated GUI library suite
         run: cargo test --locked --quiet --lib --no-fail-fast -p sunrise-client -p sunrise-client-gameplay -p sunrise-items
   apk:

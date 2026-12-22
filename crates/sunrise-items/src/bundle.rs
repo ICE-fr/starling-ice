@@ -1222,11 +1222,7 @@ pub fn tooltip_layout(
 mod tooltip_tests {
     use super::*;
 
-    /// The prepared resources, when they are on this machine: the tooltip
-    /// asks the item registry whether a stack is a bundle.
-    fn items() -> Option<Items> {
-        crate::items::prepared_items()
-    }
+    use super::custom_bundle_tests::test_catalog;
 
     fn bundle_with(counts: &[(&str, u32)]) -> ItemStack {
         let mut bundle = ItemStack::new("minecraft:bundle", 1);
@@ -1239,7 +1235,7 @@ mod tooltip_tests {
 
     #[test]
     fn a_grid_shows_twelve_stacks_and_counts_the_rest() {
-        let Some(items) = items() else { return };
+        let items = test_catalog("tooltip-grid");
         let twelve: Vec<(&str, u32)> = (0..12).map(|_| ("minecraft:stone", 1)).collect();
         let layout = tooltip_layout(&items, &bundle_with(&twelve), 0.0, 0.0, 96.0, 2).unwrap();
         assert_eq!(layout.slots.len(), 12);
@@ -1265,7 +1261,7 @@ mod tooltip_tests {
 
     #[test]
     fn the_bar_fills_with_the_weight_and_an_empty_bundle_explains_itself() {
-        let Some(items) = items() else { return };
+        let items = test_catalog("tooltip-bar");
         let layout = tooltip_layout(&items, &bundle_with(&[]), 4.0, 8.0, 96.0, 2).unwrap();
         assert!(layout.slots.is_empty());
         assert_eq!(layout.fill, 0.0);
@@ -1293,7 +1289,7 @@ mod tooltip_tests {
     /// line) plus the bar's 13 and the tooltip's 8, not a fixed two lines.
     #[test]
     fn an_empty_bundles_height_follows_its_description_lines() {
-        let Some(items) = items() else { return };
+        let items = test_catalog("tooltip-height");
         let layout = tooltip_layout(&items, &bundle_with(&[]), 4.0, 8.0, 96.0, 3).unwrap();
         assert_eq!(layout.height, 3.0 * 9.0 + 13.0 + 8.0);
         assert_eq!(layout.bar, [4.0, 8.0 + 3.0 * 9.0 + 4.0]);
@@ -1307,7 +1303,7 @@ mod custom_bundle_tests {
     use std::fs;
     use sunrise_world::loot::PackOverlay;
 
-    fn test_catalog(name: &str) -> Items {
+    pub(super) fn test_catalog(name: &str) -> Items {
         let root = std::env::temp_dir().join(format!(
             "sunrise-custom-bundle-{name}-{}",
             std::process::id()
@@ -1316,6 +1312,7 @@ mod custom_bundle_tests {
         fs::create_dir_all(root.join("data/minecraft/loot_table")).unwrap();
         let json = r#"{
             "minecraft:stone": {"minecraft:max_stack_size": 64},
+            "minecraft:dirt": {"minecraft:max_stack_size": 64},
             "minecraft:ender_pearl": {"minecraft:max_stack_size": 16},
             "minecraft:diamond_sword": {"minecraft:max_stack_size": 1},
             "minecraft:bundle": {"minecraft:max_stack_size": 1, "minecraft:bundle_contents": []},
